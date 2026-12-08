@@ -10,6 +10,7 @@ Màu biểu tượng:  xám = tắt · vàng = đang chờ kết nối · xanh l
 """
 import ctypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -40,6 +41,48 @@ LABELS = {
     "client": {"off": "Đang TẮT", "waiting": "Đang tìm PC...",
                "connected": "Đã kết nối PC · chờ Scroll Lock", "remote": "PC đang điều khiển laptop này"},
 }
+
+
+class WifiBoost:
+    """Laptop: chỉ khi đang nối với PC mới tắt tiết kiệm pin của card WiFi (lúc cắm sạc) cho chuột hết giật.
+    PC tắt / mất kết nối / thoát app -> trả về mức tiết kiệm pin cũ. Chạy pin thì không đụng tới."""
+    SUB, SETTING = "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a"
+    PERFORMANCE = 0
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.enabled = cfg.get("wifi_boost", True)
+        self.lock = threading.Lock()
+        self.on = None
+        cur = self._read_ac()
+        if "wifi_ac_restore" not in cfg and cur is not None and cur != self.PERFORMANCE:
+            cfg["wifi_ac_restore"] = cur          # nhớ mức gốc của máy để trả lại
+            kvm.write_config(cfg)
+        self.restore = cfg.get("wifi_ac_restore", cur if cur is not None else 3)
+
+    def _powercfg(self, *args):
+        return subprocess.run(["powercfg", *args], capture_output=True, text=True,
+                              creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def _read_ac(self):
+        out = self._powercfg("/query", "SCHEME_CURRENT", self.SUB, self.SETTING).stdout
+        vals = re.findall(r":\s*0x([0-9a-fA-F]{8})\s*$", out, re.M)
+        return int(vals[-2], 16) if len(vals) >= 2 else None   # 2 dòng cuối: cắm sạc (AC), chạy pin (DC)
+
+    def set(self, on):
+        if not self.enabled:
+            return
+        with self.lock:
+            if on == self.on:
+                return
+            value = self.PERFORMANCE if on else self.restore
+            self._powercfg("/setacvalueindex", "SCHEME_CURRENT", self.SUB, self.SETTING, str(value))
+            self._powercfg("/setactive", "SCHEME_CURRENT")
+            self.on = on
+            kvm.log("WiFi: " + ("hiệu năng cao (đang nối PC)" if on else "tiết kiệm pin như cũ"))
+
+    def set_async(self, on):
+        threading.Thread(target=self.set, args=(on,), daemon=True).start()
 
 
 def message_box(text, icon=0x40):
@@ -164,7 +207,11 @@ def main():
     icon = pystray.Icon("2in1", icons[engine.state], f"2 in 1 ({who}): {labels[engine.state]}")
     last = {"state": engine.state}
 
+    wifi = WifiBoost(cfg) if role == "client" else None
+
     def on_status(state):
+        if wifi:
+            wifi.set_async(state in ("connected", "remote"))
         icon.icon = icons[state]
         icon.title = f"2 in 1 ({who}): {labels[state]}"
         icon.update_menu()
@@ -177,12 +224,16 @@ def main():
                         "2 in 1")
 
     engine.on_status = on_status
+    if wifi:   # client có thể đã kết nối trước khi gắn callback; lần chạy trước bị tắt ngang thì trả lại mức cũ
+        wifi.set_async(engine.state in ("connected", "remote"))
 
     def toggle_enabled():
         engine.set_enabled(engine.state == "off")
 
     def quit_app(ic):
         engine.set_enabled(False)
+        if wifi:
+            wifi.set(False)
         time.sleep(0.3)
         ic.stop()
 

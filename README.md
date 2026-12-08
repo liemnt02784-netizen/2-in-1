@@ -67,6 +67,7 @@ Bản chạy trong cửa sổ terminal (để xem log trực tiếp, sửa lỗi
 | `monitor_switch` | `true` | Tự đổi input màn hình khi chuyển máy |
 | `monitor_index` | `-1` | Màn hình nào để đổi input, -1 = tự chọn |
 | `mouse_speed` | `1.0` | Tốc độ chuột trên laptop |
+| `wifi_boost` | `true` | Laptop: chỉ khi đang nối PC mới tắt tiết kiệm pin WiFi (lúc cắm sạc) cho chuột hết giật; PC tắt thì trả lại như cũ |
 | `server_host` | `""` | IP của PC; để trống = laptop tự dò trong LAN |
 | `port` | `24800` | Cổng mạng |
 
