@@ -1,4 +1,4 @@
-# Hướng dẫn cho AI: cài Mini KVM trên PC
+# Hướng dẫn cho AI: cài 2 in 1 trên PC
 
 Người dùng có 1 bàn phím + chuột USB cắm vào **PC**, 1 **laptop**, và 1 màn hình chung
 (ASUS VG259Q5A: PC cắm **DisplayPort**, laptop cắm **HDMI-1**). Tool này cho bàn phím/chuột
@@ -38,7 +38,7 @@ và tự đổi input màn hình qua DDC/CI.
    - Nhiều màn hình hỗ trợ DDC → đặt `monitor_index` thành số thứ tự của ASUS.
 6. **Tường lửa**: bảo người dùng chuột phải `firewall_pc.bat` → *Run as administrator*. Không tự tắt tường lửa.
 7. **Cài app**: `cai_dat.bat server` (hoặc `python kvm_tray.pyw --install server`): bật tự chạy khi mở máy
-   (registry `HKCU\...\Run\MiniKVM`), tạo shortcut Desktop, mở app.
+   (registry `HKCU\...\Run\2in1`), tạo shortcut Desktop, mở app.
 8. **Thử**: nhấn Scroll Lock → màn hình chuyển sang HDMI, bàn phím/chuột điều khiển laptop. Nhấn lại → về PC.
 
 ## Xử lý sự cố

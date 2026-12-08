@@ -1,5 +1,5 @@
 """
-Mini KVM - app ở khay hệ thống (góc phải dưới, cạnh đồng hồ).
+2 in 1 - app ở khay hệ thống (góc phải dưới, cạnh đồng hồ).
 
   pythonw kvm_tray.pyw server             PC
   pythonw kvm_tray.pyw client             laptop
@@ -23,13 +23,14 @@ try:
     from PIL import Image, ImageDraw
 except ImportError:
     ctypes.windll.user32.MessageBoxW(None, "Thiếu thư viện. Chạy:  pip install -r requirements.txt",
-                                     "Mini KVM", 0x10)
+                                     "2 in 1", 0x10)
     sys.exit(1)
 
 SCRIPT = os.path.abspath(__file__)
-ICO_PATH = os.path.join(kvm.APP_DIR, "mini-kvm.ico")
+ICO_PATH = os.path.join(kvm.APP_DIR, "2in1.ico")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_NAME = "MiniKVM"
+RUN_NAME = "2in1"
+OLD_RUN_NAMES = ("MiniKVM",)   # tên cũ, xoá khi cài lại
 OLD_STARTUP_BAT = os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup\mini-kvm.bat")
 
 COLORS = {"off": (150, 150, 150), "waiting": (235, 170, 30), "connected": (40, 165, 85), "remote": (45, 115, 230)}
@@ -42,7 +43,7 @@ LABELS = {
 
 
 def message_box(text, icon=0x40):
-    ctypes.windll.user32.MessageBoxW(None, text, "Mini KVM", icon)
+    ctypes.windll.user32.MessageBoxW(None, text, "2 in 1", icon)
 
 
 def pythonw():
@@ -82,9 +83,10 @@ def set_autostart(role, on):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on:
             winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, autostart_command(role))
-        else:
+        names = OLD_RUN_NAMES if on else (RUN_NAME, *OLD_RUN_NAMES)
+        for name in names:
             try:
-                winreg.DeleteValue(k, RUN_NAME)
+                winreg.DeleteValue(k, name)
             except OSError:
                 pass
     # bản cũ dùng file .bat trong thư mục Startup -> xoá để không chạy 2 lần
@@ -97,14 +99,15 @@ def install(role):
     set_autostart(role, True)
     print("  [x] Tự chạy khi mở máy")
     ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
-          "[Environment]::GetFolderPath('Desktop')+'\\Mini KVM.lnk');"
+          "[Environment]::GetFolderPath('Desktop')+'\\2 in 1.lnk');"
           f"$s.TargetPath='{pythonw()}';"
           f"$s.Arguments='\"{SCRIPT}\" {role}';"
           f"$s.WorkingDirectory='{kvm.APP_DIR}';"
           f"$s.IconLocation='{ICO_PATH}';"
-          "$s.Description='Mini KVM - 1 bàn phím chuột cho PC + laptop';$s.Save()")
+          "$s.Description='2 in 1 - 1 bàn phím chuột cho PC + laptop';$s.Save();"
+          "Remove-Item ([Environment]::GetFolderPath('Desktop')+'\\Mini KVM.lnk') -ErrorAction SilentlyContinue")
     r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
-    print("  [x] Shortcut 'Mini KVM' ngoài Desktop" if r.returncode == 0 else f"  [ ] Không tạo được shortcut: {r.stderr}")
+    print("  [x] Shortcut '2 in 1' ngoài Desktop" if r.returncode == 0 else f"  [ ] Không tạo được shortcut: {r.stderr}")
     subprocess.Popen([pythonw(), SCRIPT, role], cwd=kvm.APP_DIR,
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
     print("  [x] Đã mở app (biểu tượng bàn phím ở góc phải dưới, cạnh đồng hồ)")
@@ -127,7 +130,7 @@ def main():
     global _mutex
     _mutex = kvm.kernel32.CreateMutexW(None, False, "Local\\MiniKVM-tray")
     if ctypes.get_last_error() == 183:   # ERROR_ALREADY_EXISTS
-        message_box("Mini KVM đang chạy rồi.\nXem biểu tượng bàn phím ở góc phải dưới (có thể nằm trong mũi tên ^).")
+        message_box("2 in 1 đang chạy rồi.\nXem biểu tượng bàn phím ở góc phải dưới (có thể nằm trong mũi tên ^).")
         return
 
     kvm.LOG_FILE = os.path.join(kvm.APP_DIR, "kvm.log")
@@ -152,26 +155,26 @@ def main():
             engine.start()
         except OSError as e:
             message_box(f"Không mở được cổng {cfg['port']} ({e}).\n"
-                        "Có thể Mini KVM đang chạy trong một cửa sổ terminal khác, hãy tắt nó trước.", 0x10)
+                        "Có thể 2 in 1 đang chạy trong một cửa sổ terminal khác, hãy tắt nó trước.", 0x10)
             return
     else:
         engine = kvm.Client(cfg)
         threading.Thread(target=engine.run, daemon=True).start()
 
-    icon = pystray.Icon("MiniKVM", icons[engine.state], f"Mini KVM ({who}): {labels[engine.state]}")
+    icon = pystray.Icon("2in1", icons[engine.state], f"2 in 1 ({who}): {labels[engine.state]}")
     last = {"state": engine.state}
 
     def on_status(state):
         icon.icon = icons[state]
-        icon.title = f"Mini KVM ({who}): {labels[state]}"
+        icon.title = f"2 in 1 ({who}): {labels[state]}"
         icon.update_menu()
         prev, last["state"] = last["state"], state
         if prev == "waiting" and state == "connected":
             icon.notify("Đã kết nối " + ("laptop" if role == "server" else "PC") + ". Nhấn Scroll Lock để chuyển máy.",
-                        "Mini KVM")
+                        "2 in 1")
         elif prev in ("connected", "remote") and state == "waiting":
             icon.notify("Mất kết nối " + ("laptop" if role == "server" else "PC") + ", đang tự kết nối lại...",
-                        "Mini KVM")
+                        "2 in 1")
 
     engine.on_status = on_status
 
@@ -199,7 +202,7 @@ def main():
         pystray.MenuItem("Thoát", quit_app),
     ]
     icon.menu = pystray.Menu(*items)
-    log_start = f"Mini KVM ({who}) khởi động"
+    log_start = f"2 in 1 ({who}) khởi động"
     kvm.log(log_start)
     icon.run()
     os._exit(0)

@@ -1,5 +1,5 @@
 @echo off
 cd /d "%~dp0"
-title Mini KVM [LAPTOP]
+title 2 in 1 [LAPTOP]
 python kvm.py client
 pause

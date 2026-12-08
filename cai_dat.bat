@@ -1,5 +1,5 @@
 @echo off
-REM Cai Mini KVM:  cai_dat.bat server   (tren PC)
+REM Cai app 2 in 1:  cai_dat.bat server   (tren PC)
 REM                cai_dat.bat client   (tren laptop)
 cd /d "%~dp0"
 if /i not "%~1"=="server" if /i not "%~1"=="client" ( echo Dung: cai_dat.bat server  ^(PC^)   hoac   cai_dat.bat client  ^(laptop^) & pause & goto :eof )

@@ -1,4 +1,4 @@
-# Mini KVM
+# 2 in 1
 
 Một bộ bàn phím + chuột (cắm vào PC) điều khiển **cả PC và laptop**, dùng chung **một màn hình**
 (PC cắm DisplayPort, laptop cắm HDMI).
@@ -36,7 +36,7 @@ cai_dat.bat server
 Nhập đúng khóa của laptop. Rồi chuột phải `firewall_pc.bat` → **Run as administrator**
 (mở cổng 24800, chỉ cho máy trong mạng LAN).
 
-`cai_dat.bat` sẽ: cài thư viện → tạo khóa → bật **tự chạy khi mở máy** → tạo shortcut **Mini KVM** ngoài Desktop → mở app.
+`cai_dat.bat` sẽ: cài thư viện → tạo khóa → bật **tự chạy khi mở máy** → tạo shortcut **2 in 1** ngoài Desktop → mở app.
 
 ## Dùng hằng ngày
 
@@ -52,7 +52,7 @@ Không cần làm gì: mở PC + laptop là app tự chạy và tự kết nối
 
 - **Click trái** vào biểu tượng = **BẬT / TẮT**. Tắt ở PC thì bàn phím chuột chỉ dùng cho PC.
 - **Click phải** = menu: Bật, Chuyển máy, Tự chạy khi mở máy, Xem log, Thoát.
-- Lỡ bấm Thoát → mở lại bằng shortcut **Mini KVM** ngoài Desktop.
+- Lỡ bấm Thoát → mở lại bằng shortcut **2 in 1** ngoài Desktop.
 
 Bản chạy trong cửa sổ terminal (để xem log trực tiếp, sửa lỗi): `run_pc.bat` / `run_laptop.bat`
 (nhớ Thoát app khay hệ thống trước, không chạy 2 bản cùng lúc).

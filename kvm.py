@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Mini KVM - 1 bộ bàn phím + chuột (cắm vào PC) điều khiển cả PC và laptop,
+2 in 1 - 1 bộ bàn phím + chuột (cắm vào PC) điều khiển cả PC và laptop,
 dùng chung 1 màn hình (PC cắm DisplayPort, laptop cắm HDMI).
 
   Nhấn SCROLL LOCK để chuyển qua lại giữa PC <-> laptop.
@@ -566,7 +566,7 @@ class Server:
             self.remote = True
             self.out.put(("raw", b"E"))
             log(">>> Đang điều khiển LAPTOP   (Scroll Lock để quay lại)")
-            set_title("Mini KVM [PC] - đang điều khiển LAPTOP")
+            set_title("2 in 1 [PC] - đang điều khiển LAPTOP")
             beep(988)
             if self.use_ddc:
                 ddc_switch_async(self.cfg, self.cfg["laptop_input"])
@@ -578,7 +578,7 @@ class Server:
                 self.out.put(("raw", b"I" + bytes([self.cfg["pc_input"]])))
                 ddc_switch_async(self.cfg, self.cfg["pc_input"])
             log("<<< Đang điều khiển PC")
-            set_title("Mini KVM [PC] - đang điều khiển PC")
+            set_title("2 in 1 [PC] - đang điều khiển PC")
             beep(523)
 
     def action_loop(self):
@@ -597,7 +597,7 @@ class Server:
                 elif a == "enable" and not self.enabled:
                     self.enabled = True
                     self._start_hooks()
-                    log("Mini KVM: BẬT")
+                    log("2 in 1: BẬT")
                 elif a == "disable" and self.enabled:
                     self.set_remote(False)
                     self.enabled = False
@@ -609,7 +609,7 @@ class Server:
                     self.hotkey_held = False
                     if self.chan:
                         self._drop(self.chan)
-                    log("Mini KVM: TẮT (bàn phím/chuột chỉ dùng cho PC)")
+                    log("2 in 1: TẮT (bàn phím/chuột chỉ dùng cho PC)")
                 self._update_state()
             except Exception as e:
                 log("Lỗi:", e)
@@ -699,7 +699,7 @@ class Server:
                 pass
 
     def start(self):
-        # mở cổng trước, nếu cổng đang bị chiếm (Mini KVM chạy 2 lần) thì báo lỗi ngay
+        # mở cổng trước, nếu cổng đang bị chiếm (2 in 1 chạy 2 lần) thì báo lỗi ngay
         self.tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.tcp.bind((self.bind_host, self.cfg["port"]))
         self.tcp.listen(4)
@@ -798,13 +798,13 @@ class Client:
     def set_enabled(self, on):
         if on:
             self.enabled.set()
-            log("Mini KVM: BẬT")
+            log("2 in 1: BẬT")
         else:
             self.enabled.clear()
             ch = self.chan
             if ch:
                 ch.close()
-            log("Mini KVM: TẮT")
+            log("2 in 1: TẮT")
         self._update_state()
 
     def discover(self, extra_targets=()):
@@ -848,13 +848,13 @@ class Client:
             self.inj.wheel(delta, bool(h))
         elif t == b"E":
             log(">>> PC chuyển sang điều khiển LAPTOP")
-            set_title("Mini KVM [LAPTOP] - đang được điều khiển")
+            set_title("2 in 1 [LAPTOP] - đang được điều khiển")
             self.being_controlled = True
             self._update_state()
         elif t == b"L":
             self.inj.release_all()
             log("<<< PC lấy lại bàn phím/chuột")
-            set_title("Mini KVM [LAPTOP] - đã kết nối")
+            set_title("2 in 1 [LAPTOP] - đã kết nối")
             self.being_controlled = False
             self._update_state()
         elif t == b"I" and self.use_ddc:
@@ -912,7 +912,7 @@ class Client:
                 self._searching_logged = False
                 self.chan = ch
                 log(f"Đã kết nối PC {host} (mã hóa AES-256-GCM). Nhấn Scroll Lock trên bàn phím PC để chuyển.")
-                set_title("Mini KVM [LAPTOP] - đã kết nối")
+                set_title("2 in 1 [LAPTOP] - đã kết nối")
                 self.connected.set()
                 self._update_state()
                 stop = threading.Event()
@@ -930,7 +930,7 @@ class Client:
                     self.connected.clear()
                     self.being_controlled = False
                     self._update_state()
-                    set_title("Mini KVM [LAPTOP] - mất kết nối")
+                    set_title("2 in 1 [LAPTOP] - mất kết nối")
             except Exception as e:                # không để luồng chết vì lỗi lạ
                 log("Lỗi không mong đợi:", repr(e))
                 time.sleep(2)
@@ -970,12 +970,12 @@ def main():
     set_dpi_aware()
     cfg = load_config()
     if role == "server":
-        set_title("Mini KVM [PC] - đang điều khiển PC")
+        set_title("2 in 1 [PC] - đang điều khiển PC")
         Server(cfg).start()
-        log(f"Mini KVM chạy trên PC, cổng {cfg['port']}. Đợi laptop kết nối... (Ctrl+C để thoát)")
+        log(f"2 in 1 chạy trên PC, cổng {cfg['port']}. Đợi laptop kết nối... (Ctrl+C để thoát)")
         wait_forever()
     else:
-        set_title("Mini KVM [LAPTOP]")
+        set_title("2 in 1 [LAPTOP]")
         threading.Thread(target=Client(cfg).run, daemon=True).start()
         wait_forever()
 
