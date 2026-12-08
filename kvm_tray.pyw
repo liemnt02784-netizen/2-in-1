@@ -140,7 +140,7 @@ def main():
     except OSError:
         pass
     if not os.path.exists(kvm.CONFIG_PATH):
-        message_box("Chưa có khóa bí mật.\nMở terminal trong thư mục mini-kvm và chạy:  python kvm.py init", 0x10)
+        message_box("Chưa có khóa bí mật.\nMở terminal trong thư mục của app và chạy:  python kvm.py init", 0x10)
         return
 
     kvm.set_dpi_aware()

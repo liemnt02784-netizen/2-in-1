@@ -107,7 +107,7 @@ def load_config(secret=None):
 # ───────────────────────────── crypto ─────────────────────────────
 
 MAGIC = b"MKVM1"
-SALT = b"mini-kvm-v1"
+SALT = b"mini-kvm-v1"   # giữ nguyên: đổi là khóa 2 máy không khớp nữa
 
 
 def master_key(secret: str) -> bytes:
@@ -175,7 +175,7 @@ def client_handshake(sock, master):
 def server_handshake(sock, master):
     hello = recv_exact(sock, len(MAGIC) + 16)
     if not hello.startswith(MAGIC):
-        raise ConnectionError("không phải mini-kvm")
+        raise ConnectionError("không phải app 2 in 1")
     cn = hello[len(MAGIC):]
     sn = secrets.token_bytes(16)
     sock.sendall(sn)
@@ -666,7 +666,7 @@ class Server:
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             ch = server_handshake(conn, self.master)
         except (OSError, ConnectionError, InvalidTag, struct.error):
-            log(f"Từ chối kết nối từ {addr[0]} (sai khóa bí mật hoặc không phải mini-kvm).")
+            log(f"Từ chối kết nối từ {addr[0]} (sai khóa bí mật hoặc không phải app 2 in 1).")
             conn.close()
             return
         conn.settimeout(8)

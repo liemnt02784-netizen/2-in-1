@@ -14,6 +14,9 @@ và tự đổi input màn hình qua DDC/CI.
   đã kết nối thật với PC (192.168.1.175) và chuyển máy bằng Scroll Lock được.
 - Người dùng nói tiếng Việt, hãy trả lời tiếng Việt, ngắn gọn, mỗi bước nói rõ "bước này để làm gì".
 
+Repo GitHub: https://github.com/liemnt02784-netizen/2-in-1 (tên cũ `mini-kvm`, GitHub tự chuyển hướng;
+nếu `git remote -v` còn tên cũ thì chạy `git remote set-url origin https://github.com/liemnt02784-netizen/2-in-1.git`).
+
 ## Nếu PC đã cài bản terminal trước đó (cập nhật lên app khay hệ thống)
 
 1. Dừng `python kvm.py server` đang chạy (Ctrl+C trong cửa sổ của nó, hoặc dừng tiến trình python đó).
