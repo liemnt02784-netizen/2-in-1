@@ -454,6 +454,9 @@ class Hooks:
 # ───────────────────────────── server (PC) ─────────────────────────────
 
 
+MOVE_INTERVAL = 0.004   # gửi di chuột tối đa 250 lần/giây
+
+
 def clamp16(v):
     return max(-32768, min(32767, v))
 
@@ -623,14 +626,24 @@ class Server:
                 log("Lỗi:", e)
 
     # ---- mạng ----
-    def sender_loop(self):
+    def _drain(self, batch):
         while True:
-            batch = [self.out.get()]
-            while True:
-                try:
-                    batch.append(self.out.get_nowait())
-                except queue.Empty:
-                    break
+            try:
+                batch.append(self.out.get_nowait())
+            except queue.Empty:
+                return batch
+
+    def sender_loop(self):
+        last_move = 0.0
+        while True:
+            batch = self._drain([self.out.get()])
+            # chuột gaming báo 500-1000 lần/giây -> gộp lại, tối đa 250 gói di chuột/giây cho WiFi đỡ nghẽn
+            if any(ev[0] == "M" for ev in batch):
+                wait = last_move + MOVE_INTERVAL - time.perf_counter()
+                if wait > 0:
+                    time.sleep(wait)
+                    self._drain(batch)
+                last_move = time.perf_counter()
             msgs = []
             for ev in batch:   # gộp các lần di chuột liên tiếp cho đỡ tốn gói
                 if ev[0] == "M" and msgs and msgs[-1][0] == "M":
@@ -690,7 +703,9 @@ class Server:
         beep(784, 50)
         try:
             while True:
-                ch.recv()   # chỉ có ping; dùng để phát hiện mất kết nối
+                msg = ch.recv()   # ping (phát hiện mất kết nối) + đo độ trễ
+                if msg[:1] == b"T":
+                    self.out.put(("raw", msg))   # trả lại y nguyên, đi chung hàng đợi với phím/chuột
         except (OSError, ConnectionError, InvalidTag, struct.error):
             pass
         if self.chan is ch:
@@ -791,6 +806,8 @@ class Client:
         self.being_controlled = False
         self.state = "waiting"        # off | waiting | connected | remote
         self.on_status = None
+        self.rtts = []
+        self.last_rtt = None
 
     def _update_state(self):
         s = ("off" if not self.enabled.is_set() else "remote" if self.being_controlled
@@ -854,24 +871,42 @@ class Client:
         elif t == b"W":
             delta, h = struct.unpack(">hB", msg[1:4])
             self.inj.wheel(delta, bool(h))
+        elif t == b"T" and len(msg) == 9:
+            rtt = (time.perf_counter() - struct.unpack(">d", msg[1:9])[0]) * 1000
+            self.last_rtt = rtt
+            if self.being_controlled:
+                self.rtts.append(rtt)
         elif t == b"E":
             log(">>> PC chuyển sang điều khiển LAPTOP")
             set_title("2 in 1 [LAPTOP] - đang được điều khiển")
             self.being_controlled = True
+            self.rtts = []
             self._update_state()
         elif t == b"L":
             self.inj.release_all()
             log("<<< PC lấy lại bàn phím/chuột")
+            self._log_latency()
             set_title("2 in 1 [LAPTOP] - đã kết nối")
             self.being_controlled = False
             self._update_state()
         elif t == b"I" and self.use_ddc:
             ddc_switch_async(self.cfg, msg[1])
 
+    def _log_latency(self):
+        r = sorted(self.rtts)
+        if r:
+            slow = sum(1 for x in r if x > 50)
+            log(f"    Độ trễ mạng lúc dùng laptop: trung bình {sum(r) / len(r):.1f} ms, "
+                f"95% dưới {r[int(len(r) * 0.95) - 1 if len(r) > 1 else 0]:.0f} ms, cao nhất {r[-1]:.0f} ms, "
+                f"{slow}/{len(r)} lần > 50 ms")
+        self.rtts = []
+
     def _pinger(self, ch, stop):
-        while not stop.wait(2):
+        """Gửi ping kèm thời gian; PC trả lại -> đo được độ trễ khứ hồi.
+        Đang được điều khiển thì đo dày (5 lần/giây) để bắt được lúc giật."""
+        while not stop.wait(0.2 if self.being_controlled else 2):
             try:
-                ch.send(b"P")
+                ch.send(b"T" + struct.pack(">d", time.perf_counter()))
             except OSError:
                 return
 
@@ -936,6 +971,8 @@ class Client:
                     ch.close()
                     self.inj.release_all()
                     self.connected.clear()
+                    if self.being_controlled:
+                        self._log_latency()
                     self.being_controlled = False
                     self._update_state()
                     set_title("2 in 1 [LAPTOP] - mất kết nối")

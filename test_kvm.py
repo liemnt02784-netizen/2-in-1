@@ -201,6 +201,26 @@ def main():
           wait(lambda: srv.state == "off" and not srv.remote and inj2.released >= 1))
     check("callback trạng thái được gọi", "off" in states and "remote" in cstates)
 
+    # 10. giới hạn gói di chuột + đo độ trễ
+    srv.set_enabled(True)
+    check("bật lại để test chuột", wait(lambda: srv.state == "connected", timeout=6))
+    srv.on_key(kvm.WM_KEYDOWN, key(0x91))
+    srv.on_key(kvm.WM_KEYUP, key(0x91))
+    check("chuyển sang laptop", wait(lambda: srv.state == "remote" and cli2.state == "remote"))
+    inj2.events.clear()
+    t0 = time.perf_counter()
+    for _ in range(500):                          # giả lập chuột 1000Hz trong 0.5 giây
+        srv.on_mouse(kvm.WM_MOUSEMOVE, mouse(1, 0))
+        time.sleep(0.001)
+    elapsed = time.perf_counter() - t0
+    check("không mất quãng đường chuột (500px)",
+          wait(lambda: sum(e[1] for e in inj2.events if e[0] == "move") == 500))
+    n_moves = sum(1 for e in inj2.events if e[0] == "move")
+    print(f"       500 sự kiện chuột trong {elapsed:.2f}s -> gửi {n_moves} gói")
+    check("số gói di chuột ≤ 250/giây", n_moves <= elapsed / kvm.MOVE_INTERVAL + 5)
+    check("đo được độ trễ khứ hồi", wait(lambda: cli2.last_rtt is not None and len(cli2.rtts) > 0, timeout=3))
+    print(f"       độ trễ localhost: {cli2.last_rtt:.2f} ms")
+
     print("\nTẤT CẢ TEST ĐỀU QUA.")
 
 
