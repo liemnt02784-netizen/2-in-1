@@ -56,8 +56,22 @@ INPUT_NAMES = {1: "VGA-1", 3: "DVI-1", 4: "DVI-2", 15: "DisplayPort-1", 16: "Dis
                17: "HDMI-1", 18: "HDMI-2", 27: "USB-C"}
 
 
+LOG_FILE = None   # app khay hệ thống đặt đường dẫn file log ở đây
+
+
 def log(*a):
-    print(time.strftime("[%H:%M:%S]"), *a, flush=True)
+    line = time.strftime("[%H:%M:%S] ") + " ".join(str(x) for x in a)
+    if sys.stdout:
+        try:
+            print(line, flush=True)
+        except Exception:
+            pass
+    if LOG_FILE:
+        try:
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d ") + line + "\n")
+        except OSError:
+            pass
 
 
 SECRET_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"   # bỏ ký tự dễ nhầm (i, l, o, 0, 1)
@@ -247,6 +261,8 @@ user32.CallNextHookEx.argtypes = [wt.HHOOK, ctypes.c_int, wt.WPARAM, wt.LPARAM]
 user32.CallNextHookEx.restype = LRESULT
 user32.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
 user32.SendInput.argtypes = [wt.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+user32.UnhookWindowsHookEx.argtypes = [wt.HHOOK]
+user32.PostThreadMessageW.argtypes = [wt.DWORD, wt.UINT, wt.WPARAM, wt.LPARAM]
 user32.EnumDisplayMonitors.argtypes = [wt.HDC, ctypes.POINTER(wt.RECT), MONITORENUMPROC, wt.LPARAM]
 kernel32.GetModuleHandleW.restype = wt.HMODULE
 dxva2.GetNumberOfPhysicalMonitorsFromHMONITOR.argtypes = [wt.HMONITOR, ctypes.POINTER(wt.DWORD)]
@@ -387,6 +403,11 @@ class Hooks:
 
     def __init__(self, on_key, on_mouse):
         self.on_key, self.on_mouse = on_key, on_mouse
+        self.thread_id = None
+
+    def stop(self):
+        if self.thread_id:
+            user32.PostThreadMessageW(self.thread_id, 0x0012, 0, 0)   # WM_QUIT -> gỡ hook
 
     def _kb(self, n, wp, lp):
         if n == 0:
@@ -407,16 +428,20 @@ class Hooks:
         return user32.CallNextHookEx(None, n, wp, lp)
 
     def run(self):
+        self.thread_id = kernel32.GetCurrentThreadId()
         self._kbp, self._msp = HOOKPROC(self._kb), HOOKPROC(self._ms)   # giữ tham chiếu
         hmod = kernel32.GetModuleHandleW(None)
         hk = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kbp, hmod, 0)
         hm = user32.SetWindowsHookExW(WH_MOUSE_LL, self._msp, hmod, 0)
         if not hk or not hm:
-            raise OSError(f"Không cài được hook (lỗi {ctypes.get_last_error()})")
+            log(f"Không cài được hook bàn phím/chuột (lỗi {ctypes.get_last_error()})")
+            return
         msg = wt.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
+        user32.UnhookWindowsHookEx(hk)
+        user32.UnhookWindowsHookEx(hm)
 
 # ───────────────────────────── server (PC) ─────────────────────────────
 
@@ -441,6 +466,28 @@ class Server:
         self.local_down, self.remote_down = set(), set()
         self.hotkey_held = False
         self.recenter_pending = False
+        self.enabled = True
+        self.hooks = None
+        self.state = "waiting"        # off | waiting | connected | remote
+        self.on_status = None         # callback(state) cho app khay hệ thống
+
+    def _update_state(self):
+        s = "off" if not self.enabled else "remote" if self.remote else "connected" if self.chan else "waiting"
+        if s != self.state:
+            self.state = s
+            if self.on_status:
+                try:
+                    self.on_status(s)
+                except Exception as e:
+                    log("Lỗi cập nhật trạng thái:", e)
+
+    def set_enabled(self, on):
+        self.actions.put("enable" if on else "disable")
+
+    def _start_hooks(self):
+        if self.use_hooks and not self.hooks:
+            self.hooks = Hooks(self.on_key, self.on_mouse)
+            threading.Thread(target=self.hooks.run, daemon=True).start()
 
     # ---- hook callbacks (phải chạy thật nhanh) ----
     def on_key(self, wp, k):
@@ -501,8 +548,14 @@ class Server:
 
     # ---- chuyển máy ----
     def set_remote(self, on):
-        if on == self.remote:
+        if on == self.remote or (on and not self.enabled):
             return
+        try:
+            self._set_remote(on)
+        finally:
+            self._update_state()
+
+    def _set_remote(self, on):
         if on:
             if not self.chan:
                 log("Chưa có laptop kết nối -> vẫn ở PC.")
@@ -541,6 +594,23 @@ class Server:
                     if self.remote:
                         user32.SetCursorPos(*primary_center())
                     self.recenter_pending = False
+                elif a == "enable" and not self.enabled:
+                    self.enabled = True
+                    self._start_hooks()
+                    log("Mini KVM: BẬT")
+                elif a == "disable" and self.enabled:
+                    self.set_remote(False)
+                    self.enabled = False
+                    if self.hooks:
+                        self.hooks.stop()
+                        self.hooks = None
+                    self.local_down.clear()
+                    self.remote_down.clear()
+                    self.hotkey_held = False
+                    if self.chan:
+                        self._drop(self.chan)
+                    log("Mini KVM: TẮT (bàn phím/chuột chỉ dùng cho PC)")
+                self._update_state()
             except Exception as e:
                 log("Lỗi:", e)
 
@@ -575,6 +645,7 @@ class Server:
                 self.chan = None
                 self.actions.put("lost")
         ch.close()
+        self._update_state()
 
     def pinger(self):
         while True:
@@ -582,15 +653,14 @@ class Server:
             self.out.put(("raw", b"P"))
 
     def accept_loop(self):
-        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind((self.bind_host, self.cfg["port"]))
-        srv.listen(4)
         while True:
-            conn, addr = srv.accept()
+            conn, addr = self.tcp.accept()
             threading.Thread(target=self.handle_conn, args=(conn, addr), daemon=True).start()
 
     def handle_conn(self, conn, addr):
+        if not self.enabled:
+            conn.close()
+            return
         try:
             conn.settimeout(5)
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -600,10 +670,14 @@ class Server:
             conn.close()
             return
         conn.settimeout(8)
+        if not self.enabled:
+            ch.close()
+            return
         with self.chan_lock:
             old, self.chan = self.chan, ch
         if old:
             old.close()
+        self._update_state()
         log(f"Laptop {addr[0]} đã kết nối (mã hóa AES-256-GCM). Nhấn Scroll Lock để chuyển.")
         beep(784, 50)
         try:
@@ -616,22 +690,24 @@ class Server:
         self._drop(ch)
 
     def discovery_loop(self):
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind((self.bind_host, self.cfg["port"]))
         while True:
             try:
-                data, addr = s.recvfrom(64)
-                if len(data) == 21 and data[:5] == b"MKVM?":
-                    s.sendto(b"MKVM!" + discover_tag(self.master, data[5:]), addr)
+                data, addr = self.udp.recvfrom(64)
+                if self.enabled and len(data) == 21 and data[:5] == b"MKVM?":
+                    self.udp.sendto(b"MKVM!" + discover_tag(self.master, data[5:]), addr)
             except OSError:
                 pass
 
     def start(self):
+        # mở cổng trước, nếu cổng đang bị chiếm (Mini KVM chạy 2 lần) thì báo lỗi ngay
+        self.tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.tcp.bind((self.bind_host, self.cfg["port"]))
+        self.tcp.listen(4)
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.bind((self.bind_host, self.cfg["port"]))
         for fn in (self.accept_loop, self.discovery_loop, self.sender_loop, self.action_loop, self.pinger):
             threading.Thread(target=fn, daemon=True).start()
-        if self.use_hooks:
-            threading.Thread(target=Hooks(self.on_key, self.on_mouse).run, daemon=True).start()
+        self._start_hooks()
 
 # ───────────────────────────── client (laptop) ─────────────────────────────
 
@@ -701,6 +777,35 @@ class Client:
         self.use_ddc = use_ddc and cfg["monitor_switch"]
         self.connected = threading.Event()
         self._searching_logged = False
+        self.enabled = threading.Event()
+        self.enabled.set()
+        self.chan = None
+        self.being_controlled = False
+        self.state = "waiting"        # off | waiting | connected | remote
+        self.on_status = None
+
+    def _update_state(self):
+        s = ("off" if not self.enabled.is_set() else "remote" if self.being_controlled
+             else "connected" if self.connected.is_set() else "waiting")
+        if s != self.state:
+            self.state = s
+            if self.on_status:
+                try:
+                    self.on_status(s)
+                except Exception as e:
+                    log("Lỗi cập nhật trạng thái:", e)
+
+    def set_enabled(self, on):
+        if on:
+            self.enabled.set()
+            log("Mini KVM: BẬT")
+        else:
+            self.enabled.clear()
+            ch = self.chan
+            if ch:
+                ch.close()
+            log("Mini KVM: TẮT")
+        self._update_state()
 
     def discover(self, extra_targets=()):
         cn = secrets.token_bytes(16)
@@ -720,7 +825,7 @@ class Client:
             while time.time() < deadline:
                 try:
                     data, addr = s.recvfrom(64)
-                except socket.timeout:
+                except OSError:      # timeout, hoặc Windows báo "cổng không mở" (WSAECONNRESET)
                     continue
                 # chỉ tin PC nào chứng minh được là có khóa bí mật
                 if data[:5] == b"MKVM!" and hmac.compare_digest(data[5:21], expect):
@@ -744,10 +849,14 @@ class Client:
         elif t == b"E":
             log(">>> PC chuyển sang điều khiển LAPTOP")
             set_title("Mini KVM [LAPTOP] - đang được điều khiển")
+            self.being_controlled = True
+            self._update_state()
         elif t == b"L":
             self.inj.release_all()
             log("<<< PC lấy lại bàn phím/chuột")
             set_title("Mini KVM [LAPTOP] - đã kết nối")
+            self.being_controlled = False
+            self._update_state()
         elif t == b"I" and self.use_ddc:
             ddc_switch_async(self.cfg, msg[1])
 
@@ -771,42 +880,60 @@ class Client:
 
     def run(self, stop_event=None):
         stop_event = stop_event or threading.Event()
+        last_err = None
         while not stop_event.is_set():
-            host = self.cfg["server_host"]
-            if not host:
-                if not self._searching_logged:
-                    log("Đang tìm PC trong mạng LAN...")
-                    self._searching_logged = True
-                host = self.discover()
+            if not self.enabled.wait(0.5):       # đang TẮT -> đứng chờ
+                continue
+            try:
+                host = self.cfg["server_host"]
                 if not host:
+                    if not self._searching_logged:
+                        log("Đang tìm PC trong mạng LAN...")
+                        self._searching_logged = True
+                    host = self.discover()
+                    if not host:
+                        continue
+                try:
+                    ch = self.connect_once(host)
+                except InvalidTag:
+                    log("SAI KHÓA BÍ MẬT! Hai máy phải dùng cùng khóa trong kvm_config.json.")
+                    time.sleep(5)
                     continue
-            try:
-                ch = self.connect_once(host)
-            except InvalidTag:
-                log("SAI KHÓA BÍ MẬT! Hai máy phải dùng cùng file kvm_config.json.")
-                time.sleep(5)
-                continue
-            except (OSError, ConnectionError, struct.error) as e:
-                log(f"Không kết nối được PC {host}: {e}")
+                except (OSError, ConnectionError, struct.error) as e:
+                    if str(e) != last_err:
+                        log(f"Không kết nối được PC {host}: {e}")
+                        last_err = str(e)
+                    time.sleep(2)
+                    continue
+                if not self.enabled.is_set():
+                    ch.close()
+                    continue
+                last_err = None
+                self._searching_logged = False
+                self.chan = ch
+                log(f"Đã kết nối PC {host} (mã hóa AES-256-GCM). Nhấn Scroll Lock trên bàn phím PC để chuyển.")
+                set_title("Mini KVM [LAPTOP] - đã kết nối")
+                self.connected.set()
+                self._update_state()
+                stop = threading.Event()
+                threading.Thread(target=self._pinger, args=(ch, stop), daemon=True).start()
+                try:
+                    while not stop_event.is_set():
+                        self.handle(ch.recv())
+                except (OSError, ConnectionError, InvalidTag, struct.error) as e:
+                    log("Mất kết nối PC:", e or type(e).__name__)
+                finally:
+                    stop.set()
+                    self.chan = None
+                    ch.close()
+                    self.inj.release_all()
+                    self.connected.clear()
+                    self.being_controlled = False
+                    self._update_state()
+                    set_title("Mini KVM [LAPTOP] - mất kết nối")
+            except Exception as e:                # không để luồng chết vì lỗi lạ
+                log("Lỗi không mong đợi:", repr(e))
                 time.sleep(2)
-                continue
-            self._searching_logged = False
-            log(f"Đã kết nối PC {host} (mã hóa AES-256-GCM). Nhấn Scroll Lock trên bàn phím PC để chuyển.")
-            set_title("Mini KVM [LAPTOP] - đã kết nối")
-            self.connected.set()
-            stop = threading.Event()
-            threading.Thread(target=self._pinger, args=(ch, stop), daemon=True).start()
-            try:
-                while not stop_event.is_set():
-                    self.handle(ch.recv())
-            except (OSError, ConnectionError, InvalidTag, struct.error) as e:
-                log("Mất kết nối PC:", e or type(e).__name__)
-            finally:
-                stop.set()
-                ch.close()
-                self.inj.release_all()
-                self.connected.clear()
-                set_title("Mini KVM [LAPTOP] - mất kết nối")
 
 # ───────────────────────────── main ─────────────────────────────
 

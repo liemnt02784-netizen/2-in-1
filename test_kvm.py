@@ -161,6 +161,46 @@ def main():
     srv._drop(cli_chan)
     check("mất kết nối -> tự quay về PC", wait(lambda: not srv.remote))
 
+    # 9. bật / tắt (nút trên app khay hệ thống)
+    states = []
+    srv.on_status = states.append
+    inj2 = FakeInjector()
+    cli2 = kvm.Client(CFG, injector=inj2, use_ddc=False)
+    cstates = []
+    cli2.on_status = cstates.append
+    threading.Thread(target=cli2.run, daemon=True).start()
+    check("client mới kết nối, trạng thái 'connected'",
+          wait(lambda: srv.state == "connected" and cli2.state == "connected"))
+
+    srv.set_enabled(False)
+    check("TẮT ở PC -> trạng thái 'off'", wait(lambda: srv.state == "off"))
+    check("TẮT ở PC -> laptop bị ngắt", wait(lambda: cli2.state == "waiting"))
+    srv.on_key(kvm.WM_KEYDOWN, key(0x91))
+    srv.on_key(kvm.WM_KEYUP, key(0x91))
+    time.sleep(0.3)
+    check("đang TẮT thì Scroll Lock không chuyển máy", not srv.remote)
+    time.sleep(2.5)
+    check("đang TẮT thì laptop không kết nối lại được", srv.chan is None and srv.state == "off")
+    srv.set_enabled(True)
+    check("BẬT lại ở PC -> laptop tự kết nối lại", wait(lambda: srv.state == "connected", timeout=6))
+
+    cli2.set_enabled(False)
+    check("TẮT ở laptop -> laptop 'off'", cli2.state == "off")
+    check("TẮT ở laptop -> PC về 'waiting'", wait(lambda: srv.state == "waiting"))
+    time.sleep(1)
+    check("đang TẮT thì laptop không tự kết nối", srv.state == "waiting")
+    cli2.set_enabled(True)
+    check("BẬT lại ở laptop -> kết nối lại", wait(lambda: srv.state == "connected" and cli2.state == "connected",
+                                                    timeout=6))
+
+    srv.on_key(kvm.WM_KEYDOWN, key(0x91))
+    srv.on_key(kvm.WM_KEYUP, key(0x91))
+    check("trạng thái 'remote' ở cả 2 bên", wait(lambda: srv.state == "remote" and cli2.state == "remote"))
+    srv.set_enabled(False)
+    check("TẮT khi đang dùng laptop -> về PC, laptop nhả phím",
+          wait(lambda: srv.state == "off" and not srv.remote and inj2.released >= 1))
+    check("callback trạng thái được gọi", "off" in states and "remote" in cstates)
+
     print("\nTẤT CẢ TEST ĐỀU QUA.")
 
 

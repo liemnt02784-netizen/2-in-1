@@ -1,57 +1,65 @@
 # Hướng dẫn cho AI: cài Mini KVM trên PC
 
 Người dùng có 1 bàn phím + chuột USB cắm vào **PC**, 1 **laptop**, và 1 màn hình chung
-(ASUS VG259Q5A: PC cắm **DisplayPort**, laptop cắm **HDMI-1**). Tool này (`kvm.py`) cho bàn phím/chuột
+(ASUS VG259Q5A: PC cắm **DisplayPort**, laptop cắm **HDMI-1**). Tool này cho bàn phím/chuột
 của PC điều khiển laptop qua mạng LAN (mã hóa AES-256-GCM), chuyển bằng phím **Scroll Lock**,
 và tự đổi input màn hình qua DDC/CI.
 
-- **PC = server** (`python kvm.py server`), **laptop = client** (`python kvm.py client`).
-- Laptop đã được cài sẵn và đã có `kvm_config.json` chứa khóa bí mật.
-- Trên laptop đã kiểm tra: màn hình trả lời DDC, laptop ở input `17` (HDMI-1); test `test_kvm.py` qua hết.
-- Người dùng nói tiếng Việt, hãy trả lời tiếng Việt, giải thích ngắn gọn từng bước "bước này để làm gì".
+- **PC = server**, **laptop = client**. Có 2 cách chạy:
+  - **App khay hệ thống** (`kvm_tray.pyw`, cách dùng chính): chạy ngầm bằng `pythonw`, tự chạy khi mở máy,
+    click biểu tượng bàn phím để bật/tắt. Log ghi vào `kvm.log`.
+  - **Bản terminal** (`python kvm.py server|client`): để gỡ lỗi. Không chạy cùng lúc với app khay hệ thống.
+- Laptop đã cài xong app khay hệ thống (tự chạy khi mở máy) và đã có `kvm_config.json` chứa khóa bí mật.
+- Đã kiểm tra trên laptop: màn hình trả lời DDC, laptop ở input `17` (HDMI-1); `test_kvm.py` qua hết;
+  đã kết nối thật với PC (192.168.1.175) và chuyển máy bằng Scroll Lock được.
+- Người dùng nói tiếng Việt, hãy trả lời tiếng Việt, ngắn gọn, mỗi bước nói rõ "bước này để làm gì".
 
-## Việc cần làm trên PC (theo thứ tự)
+## Nếu PC đã cài bản terminal trước đó (cập nhật lên app khay hệ thống)
 
-1. **Xác nhận đây là PC** (máy cắm bàn phím/chuột, nối màn hình bằng DisplayPort). Nếu đây lại là laptop
-   thì dừng và hỏi người dùng.
-2. **Python ≥ 3.10**: kiểm tra `python --version` (hoặc `py --version`). Chưa có thì hỏi người dùng
-   trước khi cài (ví dụ `winget install Python.Python.3.12`).
-3. **Cài thư viện**: `python -m pip install -r requirements.txt` (chỉ cần `cryptography`).
-4. **Chạy test**: `python test_kvm.py` → phải thấy `TẤT CẢ TEST ĐỀU QUA`.
+1. Dừng `python kvm.py server` đang chạy (Ctrl+C trong cửa sổ của nó, hoặc dừng tiến trình python đó).
+   Nếu trước đó đã chạy `autostart.bat server` thì không cần làm gì, `cai_dat.bat` sẽ tự xoá file cũ.
+2. `git pull`
+3. `cai_dat.bat server` — `kvm_config.json` đã có nên sẽ không hỏi lại khóa.
+4. Kiểm tra: `kvm.log` có dòng `Laptop ... đã kết nối`; biểu tượng bàn phím ở khay hệ thống màu xanh lá.
+
+## Cài mới từ đầu trên PC (theo thứ tự)
+
+1. **Xác nhận đây là PC** (máy cắm bàn phím/chuột, nối màn hình bằng DisplayPort). Nếu đây là laptop thì dừng và hỏi.
+2. **Python ≥ 3.10**: `python --version`. Chưa có thì hỏi người dùng trước khi cài (`winget install Python.Python.3.12`).
+3. **Chạy test**: `python -m pip install -r requirements.txt` rồi `python test_kvm.py` → `TẤT CẢ TEST ĐỀU QUA`.
    Test chỉ dùng 127.0.0.1, không đụng bàn phím/chuột thật.
-5. **Khóa bí mật**: người dùng xem khóa trên laptop bằng `python kvm.py key`.
-   - Bảo người dùng **tự gõ** `python kvm.py init` trong terminal rồi nhập khóa
-     (đừng yêu cầu họ dán khóa vào chat).
+4. **Khóa bí mật**: người dùng xem khóa trên laptop bằng `python kvm.py key`.
+   - Bảo người dùng **tự gõ** `python kvm.py init` trong terminal rồi nhập khóa (đừng bảo họ dán khóa vào chat).
    - **Không bao giờ commit `kvm_config.json`** (đã có trong `.gitignore`).
    - Không chạy `init` khi chưa có khóa từ laptop: nó sẽ tạo khóa mới, không khớp với laptop.
-6. **Kiểm tra màn hình**: `python kvm.py monitors`. Kỳ vọng thấy ASUS VG259Q5A với input `15 (DisplayPort-1)`.
-   - Số khác 15 → sửa `pc_input` trong `kvm_config.json` thành số đó.
-   - Không thấy màn hình nào → bảo người dùng bật **DDC/CI** trong menu OSD (nút trên màn hình).
-   - Có nhiều màn hình hỗ trợ DDC → đặt `monitor_index` thành số thứ tự của ASUS.
-7. **Tường lửa**: bảo người dùng chuột phải `firewall_pc.bat` → *Run as administrator*
-   (mở TCP+UDP 24800 chỉ cho mạng LAN). Không tự tắt tường lửa.
-8. **Chạy**: `run_pc.bat` (hoặc `python kvm.py server`) — đây là tiến trình chạy mãi, chạy nền.
-   Bên laptop chạy `run_laptop.bat`. Log PC phải hiện `Laptop <ip> đã kết nối`.
-9. **Thử**: nhấn Scroll Lock → màn hình chuyển sang HDMI, bàn phím/chuột điều khiển laptop.
-   Nhấn lại → về PC.
-10. (Tuỳ chọn) Tự chạy khi khởi động: `autostart.bat server`.
+5. **Kiểm tra màn hình**: `python kvm.py monitors`. Kỳ vọng thấy ASUS VG259Q5A với input `15 (DisplayPort-1)`.
+   - Số khác 15 → sửa `pc_input` trong `kvm_config.json`.
+   - Không thấy màn hình nào → bảo người dùng bật **DDC/CI** trong menu OSD của màn hình.
+   - Nhiều màn hình hỗ trợ DDC → đặt `monitor_index` thành số thứ tự của ASUS.
+6. **Tường lửa**: bảo người dùng chuột phải `firewall_pc.bat` → *Run as administrator*. Không tự tắt tường lửa.
+7. **Cài app**: `cai_dat.bat server` (hoặc `python kvm_tray.pyw --install server`): bật tự chạy khi mở máy
+   (registry `HKCU\...\Run\MiniKVM`), tạo shortcut Desktop, mở app.
+8. **Thử**: nhấn Scroll Lock → màn hình chuyển sang HDMI, bàn phím/chuột điều khiển laptop. Nhấn lại → về PC.
 
 ## Xử lý sự cố
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Laptop báo `Đang tìm PC...` mãi | Hai máy khác mạng, hoặc tường lửa PC chặn → chạy `firewall_pc.bat` bằng admin; hoặc đặt `server_host` = IP của PC trong config **của laptop** (`ipconfig` trên PC để xem IP). |
-| PC log `Từ chối kết nối ... sai khóa` | Khóa 2 máy khác nhau → xoá `kvm_config.json` trên PC, chạy lại `init` với khóa của laptop. |
-| Nhấn Scroll Lock kêu "bíp" trầm, không chuyển | Laptop chưa kết nối. |
-| Bàn phím chuyển nhưng màn hình không đổi | DDC chưa bật / sai số input → xem bước 6. Có thể đặt `monitor_switch: false` và bấm nút màn hình bằng tay. |
-| Chuyển về PC nhưng màn hình vẫn ở laptop | Laptop cũng gửi lệnh đổi về; nếu vẫn không được, kiểm tra `pc_input` trên **cả hai** config. |
-| Chuột quá nhanh/chậm trên laptop | Chỉnh `mouse_speed` trong config của laptop. |
+| Biểu tượng vàng mãi (chờ kết nối) | Hai máy khác mạng, hoặc tường lửa PC chặn → `firewall_pc.bat` bằng admin; hoặc đặt `server_host` = IP của PC trong config **của laptop**. |
+| App báo "Không mở được cổng 24800" | Đang có bản `kvm.py server` chạy trong terminal → tắt nó. |
+| `kvm.log` trên PC: `Từ chối kết nối ... sai khóa` | Khóa 2 máy khác nhau → xoá `kvm_config.json` trên PC, chạy lại `init` với khóa của laptop. |
+| Nhấn Scroll Lock kêu "bíp" trầm, không chuyển | Laptop chưa kết nối, hoặc app đang TẮT (biểu tượng xám). |
+| Bàn phím chuyển nhưng màn hình không đổi | DDC chưa bật / sai số input → xem bước 5. Hoặc `monitor_switch: false` và bấm nút màn hình bằng tay. |
+| Đang dùng laptop thì tự nhảy về PC, log laptop ghi `Mất kết nối PC: timed out` | Đã thấy vài lần khi PC chạy bản terminal. Gửi `kvm.log` của **cả hai** máy cho người dùng xem lúc đó PC ghi gì. |
+| Chuột quá nhanh/chậm trên laptop | Chỉnh `mouse_speed` trong config của laptop, rồi Thoát + mở lại app. |
 
-## Cấu trúc code (`kvm.py`)
+## Cấu trúc code
 
-- `Channel`, `client_handshake`, `server_handshake`: kênh TCP mã hóa AES-GCM, nonce bộ đếm, bắt tay 2 chiều.
-- `Server`: hook bàn phím/chuột cấp thấp (`SetWindowsHookEx` LL), nuốt sự kiện khi đang ở laptop, gửi đi;
-  tự về PC khi mất kết nối. Discovery UDP trả lời có HMAC.
-- `Client` + `Injector`: nhận sự kiện, giả lập bằng `SendInput` (chuột dùng tọa độ tuyệt đối).
-- `ddc_*`: đổi input màn hình bằng VCP 0x60 qua `dxva2.dll`.
-- Chỉ phụ thuộc `cryptography`; phần Windows dùng `ctypes`.
+- `kvm.py`
+  - `Channel`, `client_handshake`, `server_handshake`: kênh TCP mã hóa AES-GCM, nonce bộ đếm, bắt tay 2 chiều.
+  - `Server`: hook bàn phím/chuột cấp thấp (`SetWindowsHookEx` LL), nuốt sự kiện khi đang ở laptop, gửi đi;
+    tự về PC khi mất kết nối; `set_enabled()` gỡ/cài lại hook; `state` + `on_status` cho app khay.
+  - `Client` + `Injector`: nhận sự kiện, giả lập bằng `SendInput` (chuột dùng tọa độ tuyệt đối).
+  - `ddc_*`: đổi input màn hình bằng VCP 0x60 qua `dxva2.dll`.
+- `kvm_tray.pyw`: app khay hệ thống (pystray), tự chạy qua registry, chỉ cho chạy 1 bản (mutex).
+- Phụ thuộc: `cryptography`, `pystray`, `pillow`; phần Windows dùng `ctypes`.

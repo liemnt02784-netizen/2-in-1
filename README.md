@@ -19,44 +19,43 @@ Một bộ bàn phím + chuột (cắm vào PC) điều khiển **cả PC và la
 - Khóa bí mật nằm trong `kvm_config.json` — file này **đã bị `.gitignore`**, không bao giờ lên GitHub.
   Hai máy phải nhập **cùng một khóa**.
 
-## Cài đặt
+## Cài đặt (1 lần)
 
 Cần Python 3.10+ trên cả 2 máy.
 
+**Laptop:**
 ```powershell
-pip install -r requirements.txt
+cai_dat.bat client
 ```
+Lần đầu nó hỏi khóa bí mật → bấm Enter để tạo khóa mới. Xem lại khóa bằng `python kvm.py key`.
 
-### Laptop (máy tạo khóa trước)
-
+**PC:**
 ```powershell
-python kvm.py init        # Enter để tạo khóa mới, ghi lại khóa in ra
-run_laptop.bat
+cai_dat.bat server
 ```
+Nhập đúng khóa của laptop. Rồi chuột phải `firewall_pc.bat` → **Run as administrator**
+(mở cổng 24800, chỉ cho máy trong mạng LAN).
 
-Quên khóa thì xem lại bằng `python kvm.py key`.
+`cai_dat.bat` sẽ: cài thư viện → tạo khóa → bật **tự chạy khi mở máy** → tạo shortcut **Mini KVM** ngoài Desktop → mở app.
 
-### PC (máy cắm bàn phím, chuột)
+## Dùng hằng ngày
 
-```powershell
-python kvm.py init        # gõ khóa bí mật của laptop vào
-python kvm.py monitors    # kiểm tra màn hình (xem phần DDC bên dưới)
-```
+Không cần làm gì: mở PC + laptop là app tự chạy và tự kết nối. Biểu tượng **bàn phím** ở khay hệ thống
+(góc phải dưới, cạnh đồng hồ; có thể nằm trong mũi tên `^`):
 
-Chuột phải `firewall_pc.bat` → **Run as administrator** (mở cổng 24800, chỉ cho máy trong mạng LAN).
+| Màu | Nghĩa |
+|---|---|
+| ⚪ xám | Đang TẮT |
+| 🟡 vàng | Đang chờ máy kia |
+| 🟢 xanh lá | Đã kết nối, nhấn Scroll Lock để chuyển |
+| 🔵 xanh dương | Đang dùng bàn phím/chuột cho laptop |
 
-```powershell
-run_pc.bat
-```
+- **Click trái** vào biểu tượng = **BẬT / TẮT**. Tắt ở PC thì bàn phím chuột chỉ dùng cho PC.
+- **Click phải** = menu: Bật, Chuyển máy, Tự chạy khi mở máy, Xem log, Thoát.
+- Lỡ bấm Thoát → mở lại bằng shortcut **Mini KVM** ngoài Desktop.
 
-Thấy dòng `Laptop ... đã kết nối` là xong. Nhấn **Scroll Lock** để chuyển.
-
-### Tự chạy khi khởi động Windows (tuỳ chọn)
-
-```powershell
-autostart.bat server      # trên PC
-autostart.bat client      # trên laptop
-```
+Bản chạy trong cửa sổ terminal (để xem log trực tiếp, sửa lỗi): `run_pc.bat` / `run_laptop.bat`
+(nhớ Thoát app khay hệ thống trước, không chạy 2 bản cùng lúc).
 
 ## Cấu hình (`kvm_config.json`)
 
